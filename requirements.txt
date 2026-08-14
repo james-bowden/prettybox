@@ -1,0 +1,19 @@
+# Python dependencies. Nothing here is needed to RUN prettybox -- the frame is
+# pure Lua and Hammerspoon ships its own runtime. These are for the tooling:
+#
+#   Pillow   image-theme generators (textile, nostalgic-web, kandinsky-tiles,
+#            ytmusic) and tools/render_comp.py
+#   lupa     the offline containment sweeps, which load a theme's composition.lua
+#            into a real Lua interpreter without Hammerspoon running
+#
+# On current macOS `pip install` into the system Python is refused (PEP 668),
+# so use a venv:
+#
+#   python3 -m venv ~/.hammerspoon/frame/.venv
+#   ~/.hammerspoon/frame/.venv/bin/pip install -r requirements.txt
+#
+# The ytmusic theme needs two more (ytmusicapi, requests) and its own venv --
+# see frame/ytmusic/NOTES.md.
+
+Pillow>=10.0
+lupa>=2.0

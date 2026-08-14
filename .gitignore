@@ -1,0 +1,32 @@
+# Generated frame tiles. Themes that use images ship their generator, not its
+# output -- run the theme's generate.py to produce these locally. Keeping them
+# out is what holds this repo at under a megabyte instead of ~180MB.
+frame/*/*.png
+frame/*/*.jpg
+frame/*/*.jpeg
+frame/*/*.gif
+
+# Fetched album art (ytmusic). Third-party artwork; not ours to redistribute.
+frame/ytmusic/covers/
+
+# Credentials. setup_auth.sh writes a live browser session into browser.json;
+# it is chmod 600 and must never be committed.
+frame/*/browser.json
+frame/*/oauth.json
+frame/*/headers_auth.json
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+# setup_auth.sh creates this one level above frame/ytmusic/, i.e. at the repo
+# root if the theme is run from a clone rather than from ~/.hammerspoon/
+ytmusic-venv/
+
+# macOS
+.DS_Store
+
+# Scratch
+*.out
+_sweep.out
