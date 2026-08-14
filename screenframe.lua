@@ -53,6 +53,18 @@ M.cornerRadius = 10
 -- hover. A couple of points covers the sliver without meaningful overlap.
 M.menuBarOverscan = 2
 
+-- How far the band reaches INTO the window rect, in points.
+--
+-- macOS draws a soft shadow around each window, and apps round their own
+-- corners on top of it. A band that stops exactly at the window edge leaves
+-- that shadow visible as a thin dark line along the inner boundary, most
+-- obvious at the bottom and in the corners. Two points of overlap swallows it.
+--
+-- The cost is that many points of the window's outermost pixels, which in
+-- practice is the window's own border and shadow, not content. Set to 0 for
+-- a band that stops exactly at the tiling rect.
+M.windowEdgeOverlap = 2
+
 -- Used when a theme supplies no image for an edge, and behind transparency.
 M.defaultFill = { red = 0.06, green = 0.06, blue = 0.07, alpha = 1 }
 
@@ -415,8 +427,13 @@ local function buildFor(screen, spec)
   local W, H = usable.w, usable.h
   local iw, ih = W - g.left - g.right, H - g.top - g.bottom
 
-  -- The window rect in canvas coordinates. Nothing is ever drawn inside it.
-  local inx, iny = ox + g.left, oy + g.top
+  -- The window rect in canvas coordinates, pulled in by windowEdgeOverlap so
+  -- the ground covers the window's own shadow rather than stopping short of
+  -- it. Compositions still work to the un-overlapped band (see cctx below),
+  -- so this only ever adds plain ground, never motifs, over the window edge.
+  local ov = math.max(0, M.windowEdgeOverlap)
+  local inx, iny = ox + g.left + ov, oy + g.top + ov
+  local giw, gih = math.max(0, iw - 2 * ov), math.max(0, ih - 2 * ov)
 
   local els = {}
 
@@ -432,12 +449,12 @@ local function buildFor(screen, spec)
   -- The strips extend to the canvas edges, which also covers the 1pt sliver
   -- of desktop between the menu bar and the tiling area.
   addFill(els, spec, rect(0, 0, canvas.w, iny))
-  addFill(els, spec, rect(0, iny + ih, canvas.w, canvas.h - (iny + ih)))
-  addFill(els, spec, rect(0, iny, inx, ih))
-  addFill(els, spec, rect(inx + iw, iny, canvas.w - (inx + iw), ih))
+  addFill(els, spec, rect(0, iny + gih, canvas.w, canvas.h - (iny + gih)))
+  addFill(els, spec, rect(0, iny, inx, gih))
+  addFill(els, spec, rect(inx + giw, iny, canvas.w - (inx + giw), gih))
 
   -- Round off the inner boundary to match macOS window corners.
-  addNotches(els, spec, inx, iny, iw, ih, M.cornerRadius)
+  addNotches(els, spec, inx, iny, giw, gih, M.cornerRadius)
 
   local cctx
   if spec.composition then
