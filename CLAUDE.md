@@ -86,8 +86,12 @@ python3 -m venv /tmp/luaenv && /tmp/luaenv/bin/pip install lupa
 cd frame/kandinsky-minimal && /tmp/luaenv/bin/python sweep.py
 ```
 
-`kandinsky-gentle-accent` has the same. `kandinsky` is the exception: it ships
-`sweep.lua`, an older in-Hammerspoon version fixed to one screen geometry.
+`kandinsky-gentle-accent` has the same. `twombly` has one too, but it needs
+`numpy` as well as `lupa` and takes its own route: that composition measures
+~300k points per render, so the traversal runs inside Lua and returns one
+number, with `sweep.py --verify` cross-checking a sample against an independent
+numpy implementation. `kandinsky` is the exception: it ships `sweep.lua`, an
+older in-Hammerspoon version fixed to one screen geometry.
 
 It loads `composition.lua` into a real Lua interpreter via `lupa` — no
 Hammerspoon — and reports the deepest intrusion into the window across many

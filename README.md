@@ -85,8 +85,8 @@ cd ~/.hammerspoon/frame/nostalgic-web  && ~/.hammerspoon/frame/.venv/bin/python 
 cd ~/.hammerspoon/frame/kandinsky-tiles && ~/.hammerspoon/frame/.venv/bin/python generate.py
 ```
 
-Until you do, they render as a plain colour band. The three procedural themes —
-`kandinsky`, `kandinsky-gentle-accent`, `kandinsky-minimal` — need no
+Until you do, they render as a plain colour band. The four procedural themes —
+`kandinsky`, `kandinsky-gentle-accent`, `kandinsky-minimal`, `twombly` — need no
 generation and work immediately. (`kandinsky-tiles` is an image theme despite
 the name.)
 
@@ -193,6 +193,7 @@ enough to hide the seam and small enough to be harmless.
 | `kandinsky-gentle-accent` | procedural | After *Gentle Accent* (1934): small signs written along hairline staves, on warm paper |
 | `kandinsky-minimal` | procedural | Same reference, sparser — signs on registers with real silence between |
 | `kandinsky-tiles` | image | The first pass, kept as a worked example of the tiling path |
+| `twombly` | procedural | After the blackboard paintings (1966-71): cursive chalk loops on grey slate, written round the frame, rubbed out and written over |
 | `textile` (+28 more) | image | Fair Isle, kilim, sashiko, ikat, shibori, night sky, terrazzo, argyle… 29 pattern families × 21 colourways |
 | `nostalgic-web` | image | GeoCities-era web: star fields, rainbow rules, Win95 chrome, hit counters, CRT scanlines |
 | `ytmusic` | image | Album covers from your own listening history |
@@ -339,10 +340,13 @@ cd ~/.hammerspoon/frame/kandinsky-minimal && /tmp/luaenv/bin/python sweep.py
 
 It must report `0.000pt`. `CLAUDE.md` has the full explanation.
 
-`kandinsky-gentle-accent` has the same `sweep.py`. `kandinsky` is the odd one
-out: it ships `sweep.lua`, an older in-Hammerspoon version driven with
-`hs -c 'dofile(...)'`, fixed to one screen geometry. Port it if you change that
-theme's motifs.
+`kandinsky-gentle-accent` has the same `sweep.py`. `twombly` has one too, and
+it needs `numpy` alongside `lupa`: that composition runs to ~300,000 measured
+points, so it does the traversal inside Lua and returns one number, with
+`--verify` cross-checking a sample against an independent numpy implementation.
+`kandinsky` is the odd one out: it ships `sweep.lua`, an older in-Hammerspoon
+version driven with `hs -c 'dofile(...)'`, fixed to one screen geometry. Port it
+if you change that theme's motifs.
 
 ## Other window managers
 

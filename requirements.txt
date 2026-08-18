@@ -5,6 +5,9 @@
 #            ytmusic) and tools/render_comp.py
 #   lupa     the offline containment sweeps, which load a theme's composition.lua
 #            into a real Lua interpreter without Hammerspoon running
+#   numpy    frame/twombly's sweep.py --verify and its render.py, which
+#            composites gradients and per-element alpha the shared renderer
+#            cannot
 #
 # On current macOS `pip install` into the system Python is refused (PEP 668),
 # so use a venv:
@@ -17,3 +20,4 @@
 
 Pillow>=10.0
 lupa>=2.0
+numpy>=1.24
