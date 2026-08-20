@@ -64,6 +64,8 @@ windows. It needs neither Accessibility nor Screen Recording. (Your window
 manager needs Accessibility, but that's between you and it.)
 
 A `▣` appears in your menu bar: pick a theme, or turn the frame off.
+Themes that don't suit every attached screen are greyed out; see
+[More than one monitor](#more-than-one-monitor).
 
 ### Themes that use images
 
@@ -160,6 +162,55 @@ AeroSpace feature, and prettybox follows it per screen:
 
 ```toml
 outer.top = [{ monitor."Your Display Name" = 80 }, 0]   # 80 there, 0 elsewhere
+```
+
+### More than one monitor
+
+Every screen gets the **same theme**. There is one active theme and it is
+painted on each screen, so plugging in a second monitor never leaves you
+with two different frames to keep in sync.
+
+That does mean a theme has to suit every attached screen at once. Themes that
+don't are **greyed out in the menu**, with the reason beside the name, and
+`setTheme` refuses them:
+
+```
+ytmusic  -- Sceptre B34: lays 34x8 tiles, built for 32x32
+```
+
+Most themes fit anything, and that is measured rather than assumed: the
+engine sizes image tiles from their aspect ratio and procedural themes draw
+along the ring, so both follow whatever panel they land on. All the themes
+shipped here render identically proportioned on a 21:9 panel and a 16:9 one.
+
+**A new monitor starts with no frame at all, and that is the usual surprise.**
+AeroSpace matches gap values per monitor name, so a display you haven't listed
+gets the trailing default — usually `0` — and there is then no margin to draw
+in. Add it:
+
+```toml
+outer.top = [{ monitor."D3218HN" = 60 }, { monitor."Sceptre" = 60 }, 0]
+```
+
+The menu says so directly when it happens (`! Sceptre B34: no gap set,
+nothing to draw in`), and so does `hs -c 'screenframe.status()'`.
+
+For what each attached screen looks like to the checks above:
+
+```bash
+hs -c 'screenframe.screenFacts()'         # aspect, gap, tile counts per screen
+hs -c 'screenframe.themeIssues("ytmusic")' # why one theme is greyed out
+```
+
+A theme states its own requirements in `theme.lua`, and states only the ones
+it actually has:
+
+```lua
+requires = {
+  minGap = 40,                        -- pt of band its motifs need
+  aspect = { min = 1.2, max = 2.6 },  -- panel aspect it is verified for
+  tiles  = { h = 32, v = 32 },        -- per-edge tile counts it can serve
+}
 ```
 
 ### Rounded corners

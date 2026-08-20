@@ -42,7 +42,7 @@ tools/render_comp.py  render a procedural theme to PNG, no Hammerspoon needed
 ```
 
 A theme is a folder. `theme.lua` returns a table (`fill`, `seed`, optional
-`secondary` / `deprecated` / `group`). Then either:
+`secondary` / `deprecated` / `group` / `requires`). Then either:
 
 - **procedural** — `composition.lua` returns `f(ctx) -> { canvas elements }`
 - **image tiles** — PNGs named `top-1.png`, `left-3.png`, `corner-tl.png`, …
@@ -131,6 +131,60 @@ Four separate CPU regressions in this project were watchers doing too much:
 If CPU is high, check `screenframe.rebuildCount` twice a few seconds apart
 before suspecting the drawing.
 
+## Fitness: one theme, several screens
+
+There is a single active theme and `rebuild()` paints it on every attached
+screen, so a theme has to suit all of them at once. `M.themeIssues(name)`
+returns the reasons it cannot; the menu greys those themes out with the first
+reason next to the name, `setTheme` refuses them, and `nextTheme` skips them.
+Nothing auto-switches: a theme that stops fitting because you plugged
+something in keeps drawing, and says so in the console and in `status()`.
+
+A theme declares what it needs in `theme.lua`:
+
+```lua
+requires = {
+  minGap = 40,                       -- pt of band its motifs need
+  aspect = { min = 1.2, max = 2.6 },  -- panel aspect it is verified for
+  tiles  = { h = 32, v = 32 },        -- per-edge tile counts it can serve
+}
+```
+
+**Declare nothing unless you have measured a reason to.** The default —
+fits anything — is the true one for almost every theme here. The engine
+sizes image tiles from their aspect ratio and compositions draw along the
+ring, so both follow the panel on their own:
+
+- 38 themes rendered on a 2560x1080 panel and a 2048x1152 one, side by side,
+  all drew identically proportioned motifs and put **nothing at all** inside
+  the window rect (measured off `snapshot()` alpha, corners excluded).
+- The three procedural sweeps report 0.000pt at 2560x1055 and 2048x1152, and
+  kandinsky-minimal also at 3840x1055 (32:9) and 1080x1895 (portrait). Aspect
+  is not a real constraint for them, so none of them declares one.
+
+`ytmusic` is the only theme that declares anything, and what it declares is
+the point where it genuinely breaks — an edge laying more tiles than it has
+variants would draw a cover twice. Falling short of its built tile count only
+leaves cells bare, which that theme treats as an honest signal rather than a
+fault, so it is not grounds for greying it out.
+
+`hs -c 'screenframe.screenFacts()'` reports aspect, gap and tile counts per
+attached screen — the inputs every check above runs on.
+
+### A screen with no gap
+
+The menu also carries a line per screen whose gap is 0. Nothing can be drawn
+there whatever theme is picked, and that is the default state of a
+newly plugged-in monitor, because AeroSpace matches gap values per monitor
+name:
+
+```toml
+outer.top = [{ monitor."D3218HN" = 60 }, { monitor."Sceptre" = 60 }, 0]
+```
+
+A monitor missing from that list gets the trailing `0` and no frame at all —
+silently, and looking exactly like prettybox being broken.
+
 ## Useful commands
 
 ```bash
@@ -140,6 +194,8 @@ hs -c 'screenframe.setTheme("kandinsky")'
 hs -c 'screenframe.setEnabled(false)'         # panic switch; menu bar has it too
 hs -c 'screenframe.snapshot("/tmp/f.png")'    # render the frame, no permissions
 hs -c 'screenframe.rebuildCount'
+hs -c 'screenframe.screenFacts()'             # aspect, gap, tile counts
+hs -c 'screenframe.themeIssues("ytmusic")'    # why a theme is greyed out
 ```
 
 `hs -c` intermittently hangs on long-running calls. Have the Lua write results

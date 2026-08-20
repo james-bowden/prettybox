@@ -54,6 +54,8 @@ GEOMETRIES = [
     ("3440x1415 gap 90", 3440, 1415, 90, 90, 90, 90, 0, 25),
     ("1512x920  gap 46", 1512, 920, 46, 46, 46, 46, 0, 25),
     ("1920x1055 gap 60/40 uneven", 1920, 1055, 60, 40, 60, 40, 0, 25),
+    ("2560x1055 gap 60 ultrawide", 2560, 1055, 60, 60, 60, 60, 0, 25),
+    ("2048x1152 gap 60 no menu bar", 2048, 1152, 60, 60, 60, 60, 0, 0),
 ]
 
 # Overridable from the environment so a quick pass is one line:

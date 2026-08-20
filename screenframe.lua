@@ -533,7 +533,18 @@ function M.rebuild()
     return 0
   end
 
-  local spec = loadTheme(M.currentTheme())
+  local name = M.currentTheme()
+  local spec = loadTheme(name)
+
+  -- Plugging in a different panel can make the theme that is already on stop
+  -- fitting. Say so and keep drawing it: switching someone's theme out from
+  -- under them because they docked a laptop would be worse than a wrong-
+  -- looking frame, and the menu shows the same reason next to it.
+  local issues = M.themeIssues(name, spec)
+  if #issues > 0 then
+    print(("screenframe: %s no longer fits -- %s"):format(name, table.concat(issues, "; ")))
+  end
+
   for _, screen in ipairs(hs.screen.allScreens()) do
     if not isSkipped(screen) then
       canvases[#canvases + 1] = buildFor(screen, spec)
@@ -544,10 +555,20 @@ function M.rebuild()
   return #canvases
 end
 
-function M.setTheme(name)
+-- `force` skips the fitness check. Nothing in the UI passes it; it exists so
+-- a theme can still be put on deliberately from the command line while its
+-- requirements are being worked out.
+function M.setTheme(name, force)
   local available = M.listThemes()
   for _, candidate in ipairs(available) do
     if candidate == name then
+      local issues = (not force) and M.themeIssues(name) or {}
+      if #issues > 0 then
+        hs.alert.closeAll()
+        hs.alert.show(name .. " does not fit:\n" .. table.concat(issues, "\n"), 3)
+        print(("screenframe: %s not set -- %s"):format(name, table.concat(issues, "; ")))
+        return false
+      end
       hs.settings.set(SETTING, name)
       M.rebuild()
       hs.alert.closeAll()
@@ -559,9 +580,19 @@ function M.setTheme(name)
   return false
 end
 
+-- Cycles only through themes that fit the attached screens, so a hotkey
+-- bound to this can never land on a greyed-out one.
 function M.nextTheme()
-  local available = M.listThemes()
-  if #available == 0 then return end
+  local facts = M.screenFacts()
+  local available = {}
+  for _, name in ipairs(M.listThemes()) do
+    if #M.themeIssues(name, nil, facts) == 0 then available[#available + 1] = name end
+  end
+  if #available == 0 then
+    hs.alert.show("No theme fits the attached screens", 2)
+    return false
+  end
+
   local current = M.currentTheme()
   for i, name in ipairs(available) do
     if name == current then
@@ -594,6 +625,9 @@ function M.status()
       (spec.deprecated and " [DEPRECATED]" or ""),
     "cornerRadius: " .. M.cornerRadius,
   }
+  for _, issue in ipairs(M.themeIssues(name, spec)) do
+    lines[#lines + 1] = "DOES NOT FIT: " .. issue
+  end
   for _, screen in ipairs(hs.screen.allScreens()) do
     local skipped = isSkipped(screen) and " [skipped]" or ""
     local g = aerogaps.forScreen(screen)
@@ -608,6 +642,127 @@ function M.status()
 end
 
 --------------------------------------------------------------------
+-- FITNESS
+-- There is one active theme and rebuild() paints it on every attached
+-- screen, so a theme has to suit all of them at once. This decides which
+-- themes the menu offers: a theme that cannot work on one attached panel
+-- is greyed out rather than drawn wrong on that panel.
+--
+-- A theme says what it needs of a panel, in theme.lua:
+--
+--   requires = {
+--     minGap = 40,                        -- pt of band its motifs need
+--     aspect = { min = 1.2, max = 2.6 },  -- panel aspect it is verified for
+--     tiles  = { h = 20, v = 8 },         -- per-edge tile counts its images
+--                                         -- were generated for
+--   }
+--
+-- Every field is optional, and a theme that declares nothing fits anything.
+-- That default is the honest one: the engine sizes image tiles from their
+-- aspect ratio and compositions draw along the ring, so both adapt to the
+-- panel on their own. Measured on a 2560x1080 panel and a 2048x1152 one
+-- side by side, all 38 themes here drew identically proportioned motifs and
+-- put nothing whatsoever inside the window rect. Declare a requirement only
+-- where there is a reason for it -- a swept aspect range, a generated tile
+-- count -- never on suspicion.
+--------------------------------------------------------------------
+
+-- Screen facts the checks below need, gathered once. aerogaps re-reads and
+-- re-parses aerospace.toml on every call, so asking per theme per screen
+-- would read that file 76 times to draw one menu.
+local function screenFacts()
+  local facts = {}
+  for _, screen in ipairs(hs.screen.allScreens()) do
+    if not isSkipped(screen) then
+      local u = screen:frame()
+      local g = aerogaps.forScreen(screen)
+      -- Tile counts by the same arithmetic addTiles() uses: a 2:1 tile at
+      -- the band's thickness, rounded so tiles fill the edge exactly.
+      local iw, ih = u.w - g.left - g.right, u.h - g.top - g.bottom
+      facts[#facts + 1] = {
+        name = screen:name() or "screen",
+        aspect = (u.h > 0) and (u.w / u.h) or 0,
+        gap = math.min(g.top, g.bottom, g.left, g.right),
+        tilesH = (g.top > 0) and math.max(1, math.floor(iw / (2 * g.top) + 0.5)) or 0,
+        tilesV = (g.left > 0) and math.max(1, math.floor(ih / (2 * g.left) + 0.5)) or 0,
+      }
+    end
+  end
+  return facts
+end
+M.screenFacts = screenFacts
+
+-- An image theme whose generator has never been run draws as a plain colour
+-- band -- which looks exactly like a theme that is *meant* to be a plain
+-- colour band. Saying so is the difference between "this theme is dull" and
+-- "you have one command left to run".
+local function tilesMissing(dir)
+  if hs.fs.attributes(dir .. "composition.lua") then return false end
+  -- hs.fs.dir returns (iterator, directory-object), and the iterator needs
+  -- that second value as its state -- `for x in pcall_result` alone drops it
+  -- and the iterator raises "directory metatable expected".
+  local ok, iter, dirObj = pcall(hs.fs.dir, dir)
+  if not ok or not iter then return false end
+  local hasGenerator, hasTiles = false, false
+  for file in iter, dirObj do
+    if file == "generate.py" or file == "build.py" then hasGenerator = true end
+    if file:match("%.png$") then hasTiles = true end
+  end
+  return hasGenerator and not hasTiles
+end
+
+-- Why this theme cannot be drawn on the screens attached right now. Empty
+-- means it can. `facts` is optional; pass one from screenFacts() when
+-- checking many themes in a row.
+function M.themeIssues(name, spec, facts)
+  spec = spec or loadTheme(name, true)
+  local issues = {}
+
+  if tilesMissing(spec.dir) then
+    issues[#issues + 1] = "tiles not generated"
+  end
+
+  local req = spec.requires
+  if not req then return issues end
+
+  for _, s in ipairs(facts or screenFacts()) do
+    if req.minGap and s.gap < req.minGap then
+      issues[#issues + 1] = string.format("%s: %dpt gap, needs %dpt",
+        s.name, s.gap, req.minGap)
+    end
+
+    if req.aspect then
+      local lo = req.aspect.min or 0
+      local hi = req.aspect.max or math.huge
+      -- A hair of tolerance: a panel sitting on a declared bound should
+      -- pass, and these are floats.
+      if s.aspect < lo - 0.01 or s.aspect > hi + 0.01 then
+        issues[#issues + 1] = string.format("%s: %.2f:1, verified %.2f-%.2f:1",
+          s.name, s.aspect, lo, hi)
+      end
+    end
+
+    -- Only an edge laying MORE tiles than the theme was built for is a
+    -- problem: the extra tiles are variants the generator never filled, so
+    -- they come out bare. Fewer is fine -- it only means the last variant
+    -- or two never gets drawn.
+    if req.tiles then
+      local h, v = req.tiles.h, req.tiles.v
+      if (h and s.tilesH > h) or (v and s.tilesV > v) then
+        issues[#issues + 1] = string.format("%s: lays %dx%d tiles, built for %dx%d",
+          s.name, s.tilesH, s.tilesV, h or s.tilesH, v or s.tilesV)
+      end
+    end
+  end
+
+  return issues
+end
+
+function M.isThemeFit(name)
+  return #M.themeIssues(name) == 0
+end
+
+--------------------------------------------------------------------
 -- MENU BAR
 --------------------------------------------------------------------
 
@@ -618,11 +773,27 @@ function M.refreshMenu()
 
   menu:setTitle(on and "▣" or "▢")
 
+  -- Gathered once for the whole menu, not per theme: see screenFacts().
+  local facts = M.screenFacts()
+
   local items = {
     { title = on and "Turn frame OFF" or "Turn frame ON",
       fn = function() M.toggle() end },
-    { title = "-" },
   }
+
+  -- A screen with no gap gets no frame, whatever theme is picked -- there is
+  -- no margin to draw in. That is silent and looks identical to the frame
+  -- being broken, and it is what a newly plugged-in monitor does by default,
+  -- since AeroSpace gap values are matched per monitor name. Say which screen
+  -- and what to edit.
+  for _, s in ipairs(facts) do
+    if s.gap <= 0 then
+      items[#items + 1] = { title = ("! %s: no gap set, nothing to draw in"):format(s.name),
+        disabled = true }
+    end
+  end
+
+  items[#items + 1] = { title = "-" }
   -- Themes are banded into sections, separated in the menu. Only `deprecated`
   -- is tagged -- a theme being quiet, or being one of a large family, is not
   -- the same as it being retired.
@@ -637,9 +808,15 @@ function M.refreshMenu()
 
   for _, name in ipairs(M.listThemes()) do
     local spec = loadTheme(name, true)
+    -- A theme that cannot be drawn on every attached screen is shown, greyed,
+    -- with the reason. Hiding it would leave the user wondering where it went
+    -- and give them nothing to act on; the reason is usually actionable.
+    local issues = M.themeIssues(name, spec, facts)
     local entry = {
-      title = name .. (spec.deprecated and "  (old)" or ""),
+      title = name .. (spec.deprecated and "  (old)" or "")
+        .. (#issues > 0 and ("  -- " .. issues[1]) or ""),
       checked = (name == current),
+      disabled = #issues > 0,
       fn = function() M.setTheme(name) end,
     }
 

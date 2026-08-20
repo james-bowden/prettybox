@@ -76,6 +76,31 @@ ENGINE_SEED = {"top": 1, "bottom": 2, "left": 3, "right": 4}
 # Getting these wrong is not dangerous, only wasteful: a smaller real count
 # means the last cover or two on an edge never gets drawn. It can never cause
 # a duplicate, because each cover lives in exactly one tile file.
+#
+# MORE THAN ONE MONITOR: build for the SMALLEST count in each direction,
+# taken across every panel you use -- unless you have enough covers to fill
+# the largest, in which case build for that.
+#
+# The rule follows from how the engine deals tiles. tileSequence() shuffles a
+# deck of all VARIANTS tiles and only then takes the first `count` of it, so
+# a 16-tile edge draws exactly the first 16 of what a 20-tile edge draws:
+# short edges get a PREFIX of long ones (verified here for 16-of-20 and
+# 8-of-9). The variants every panel draws are therefore the first
+# min(count) of them, and a cover placed outside that range is invisible on
+# the panels that do not reach it.
+#
+# So with fewer covers than the biggest panel has cells -- the usual case --
+# packing them into the smallest panel's range is what puts every cover on
+# every screen. The wider panel's extra tiles come out bare, but they are
+# scattered along the edge by the shuffle rather than left as one dead run.
+#
+# Building for the largest instead spreads the same covers over more cells,
+# and then each panel additionally loses the covers that landed past its own
+# end of the run: measured here with 96 covers on a 2560x1080 and a 2048x1152
+# panel, building 20x9 left 24 cells bare on BOTH, where building 16x8 left
+# 20 bare on the wide one and 8 on the other.
+#
+#   hs -c 'screenframe.screenFacts()'   -- tilesH / tilesV per attached screen
 # --------------------------------------------------------------------------
 SCREEN_W, SCREEN_H = 1920, 1080
 MENU_BAR = 25
@@ -319,7 +344,7 @@ def build_corners(arts, corner_of, out_dir):
     return written
 
 
-def write_theme():
+def write_theme(tiles_h, tiles_v, variants=VARIANTS):
     r, g, b = (c / 255 for c in BG)
     (HERE / "theme.lua").write_text(f"""-- YouTube Music album covers, laid out as squares running around the frame.
 --
@@ -335,6 +360,17 @@ def write_theme():
 -- on the whole frame; cells with no cover left to give them are empty.
 return {{
   fill = {{ red = {r:.3f}, green = {g:.3f}, blue = {b:.3f}, alpha = 1 }},
+
+  -- The point at which this theme actually breaks, for screenframe's fitness
+  -- check: an edge laying more than VARIANTS tiles starts a second deck and
+  -- can draw the same cover twice, which is the one thing the whole build is
+  -- arranged to prevent. Raise VARIANTS in build.py and rebuild to go past it.
+  --
+  -- Deliberately NOT the {tiles_h}x{tiles_v} this set was built for. Falling short of
+  -- that leaves cells bare, and bare cells are this theme working as intended
+  -- -- an honest signal that the collection wants more albums, not a reason
+  -- to grey the theme out of the menu.
+  requires = {{ tiles = {{ h = {variants}, v = {variants} }} }},
 
   edges = {{
     top    = {{ mode = "tile" }},
@@ -442,7 +478,7 @@ def main():
     for name in ("top", "bottom", "left", "right"):
         written += build_edge(name, arts, slot_of, HERE)
     written += build_corners(arts, corner_of, HERE)
-    write_theme()
+    write_theme(args.tiles_h, args.tiles_v)
 
     print(f"\nFrame has {cells} cells: 4 corners + 2 x ({args.tiles_h} + "
           f"{args.tiles_h} + {args.tiles_v} + {args.tiles_v}) tiles.")
